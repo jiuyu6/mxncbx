@@ -1,0 +1,115 @@
+jiuyu6 个人主页 · 部署说明
+================================
+
+一、怎么放到服务器上
+--------------------
+这个文件夹（dist / 这里这一份）就是构建好的静态站点，把里面的所有文件
+原样上传到网站根目录即可，不需要 Node、不需要数据库。
+
+Nginx 最小配置（放到 /etc/nginx/conf.d/ 下，改掉 server_name 和 root）：
+
+    server {
+        listen 80;
+        server_name your-domain.com;
+
+        root /var/www/jiuyu6;
+        index index.html;
+
+        # 单页应用：找不到文件就回 index.html
+        location / {
+            try_files $uri $uri/ /index.html;
+        }
+
+        # 静态资源长缓存
+        location ~* \.(js|css|png|jpg|jpeg|webp|svg|woff2|ttf|mp4|webm)$ {
+            expires 30d;
+            add_header Cache-Control "public";
+        }
+
+        gzip on;
+        gzip_types text/css application/javascript application/json image/svg+xml;
+    }
+
+改完执行：nginx -t && systemctl reload nginx
+
+想上 HTTPS 的话用 certbot：
+    certbot --nginx -d your-domain.com
+（微信唤起的 weixin:// 和剪贴板复制在 HTTPS 下才不会被浏览器限制，
+  所以正式环境建议上 HTTPS。）
+
+
+二、哪些东西要改
+----------------
+所有内容都在 src/config.js 里，改完 cd 到项目根目录重新构建：
+
+    npm install          # 第一次才需要
+    npm run build        # 生成 dist/
+    npx vite build --base=./ --outDir=dist-portable   # 生成可本地打开的版本
+
+常改的几项：
+  metaData              网页标题、描述、关键词、图标
+  avatar                头像（把图片放到 public/img/，这里写 /img/xxx.jpg）
+  welcometitle          大标题
+  tags                  标签
+  typeWriterStrings     打字机文案
+  polarChart            能力雷达图
+  projectcards          项目卡片（title / subtitle / text / url / img）
+  socialPlatformIcons   左下角社交按钮
+  statement             页脚文字
+  backgroundRotate      背景自动轮换
+  musicPlayer           背景音乐接口
+
+
+三、背景自动换（网上直链）
+--------------------------
+  backgroundRotate:
+    enable    总开关
+    interval  多少秒换一张（默认 60）
+    random    true=随机取，false=按顺序
+    dynamic   随机图直链模板，{t} 会自动换成时间戳，保证每次都是新图
+              默认用 https://t.alcy.cc/fj（动漫风景，国内速度快）
+    images    兜底固定直链，dynamic 全都连不上时才用
+
+想换成自己的图床直链，把地址写进 images 即可（1920×1080 的 jpg/webp 最合适）。
+
+注意：用 <img> 能直接加载的图片地址都行（不受跨域限制）；
+但像必应那个 HPImageArchive.aspx 的 JSON 接口没有 CORS 头，浏览器读不了，
+所以不要用 JSON 接口做背景源。
+
+设置 → 背景预览 里有个「背景自动轮换」开关：
+手动选了某张壁纸会自动关掉轮换，想再开直接在开关处打开。
+
+
+四、背景音乐（海外服务器可用）
+------------------------------
+  musicPlayer:
+    provider  'audius' | 'itunes' | 'meting'
+    fallback  取不到歌单时按顺序接着试
+
+  audius  默认。不要 key，走 Audius 全球 CDN，整首歌都有声，
+          海外服务器 / 海外访问都稳。可填 genre 限定风格，
+          或填 playlistId 用指定的 Audius 歌单。
+  itunes  苹果试听接口，全球可用，CORS 开放，缺点是只有 30 秒试听。
+          用 terms 里的关键词搜歌拼成歌单，默认走美区（中国区搜不到试听）。
+  meting  原网易云歌单（MetingJS）。国内最全，海外容易 404，放最后兜底。
+
+想换成自己的 Meting 自建接口，改 musicPlayer.meting.api 就行。
+
+
+五、常见问题
+------------
+1. 打开是白屏
+   多半是路径不对：必须走 http(s)，不要 file:// 直接双击 index.html。
+   要本地双击看，用项目根目录下的「预览页.html」（单文件，全部内联）。
+
+2. 图标全变成方块
+   materialdesignicons 字体没加载上。用这份构建产物不会有这个问题
+   （字体已经内联）。
+
+3. 音乐点了没反应
+   浏览器默认禁止带声音的自动播放，点一下播放按钮或头像即可。
+   歌单取不到时会按 provider → fallback 自动换源。
+
+4. 背景不换
+   设置 → 背景预览 → 打开「背景自动轮换」；
+   另外手动选过壁纸会自动关闭轮换，这是刻意的。
